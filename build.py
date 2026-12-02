@@ -28,6 +28,20 @@ def load_issue(path):
         raise ValueError(f"Expected four or five paragraphs for {day}")
     if len(issue["questions"]) != 2 or len(issue["answers"]) != 2:
         raise ValueError(f"Expected two questions and answers for {day}")
+    if "panels" in issue:
+        panels = issue["panels"]
+        if len(panels) != len(issue["paragraphs"]):
+            raise ValueError(f"Expected one panel per paragraph for {day}")
+        for panel in panels:
+            x, y, width, height = panel["crop"]
+            if min(x, y) < 0 or min(width, height) <= 0 or x + width > 1000 or y + height > 1000:
+                raise ValueError(f"Panel outside the comic for {day}")
+            if not panel["keyword"].strip() or not panel["alt"].strip():
+                raise ValueError(f"Missing panel keyword or description for {day}")
+            if "anchor" in panel:
+                ax, ay = panel["anchor"]
+                if not (0 <= ax <= 1000 and 0 <= ay <= 1000):
+                    raise ValueError(f"Invalid comic label position for {day}")
     if not issue["sources"]:
         raise ValueError(f"Missing sources for {day}")
     for source in issue["sources"]:
@@ -54,12 +68,48 @@ def list_items(items):
     return "".join(f"<li>{escape(item)}</li>" for item in items)
 
 
+def comic_and_paragraphs(issue):
+    image = f'../assets/comics/{issue["date"]}.webp'
+    labels = []
+    for panel in issue.get("panels", []):
+        if "anchor" in panel:
+            x, y = panel["anchor"]
+            labels.append(
+                f'<span class="comic-label" style="left:{x / 10:.1f}%;top:{y / 10:.1f}%">'
+                f'{escape(panel["keyword"])}</span>'
+            )
+    figure = f'''<figure>
+<div class="full-comic">
+<img src="{image}" alt="{escape(issue['image_alt'], quote=True)}">
+{''.join(labels)}
+</div>
+<figcaption>전체 만화</figcaption>
+</figure>'''
+    if "panels" not in issue:
+        intro, *remaining = issue["paragraphs"]
+        return f"<p>{escape(intro)}</p>\n{figure}\n" + "\n".join(
+            f"<p>{escape(paragraph)}</p>" for paragraph in remaining
+        )
+
+    sections = [figure]
+    for paragraph, panel in zip(issue["paragraphs"], issue["panels"]):
+        x, y, width, height = panel["crop"]
+        keyword = escape(panel["keyword"])
+        sections.append(f'''<p>{escape(paragraph)}</p>
+<figure class="paragraph-panel">
+<div class="panel-crop" style="aspect-ratio:{width * 4}/{height * 5}">
+<img src="{image}" alt="{escape(panel['alt'], quote=True)}" loading="lazy"
+ style="left:{-100 * x / width:.5f}%;top:{-100 * y / height:.5f}%;width:{100000 / width:.5f}%;height:{100000 / height:.5f}%">
+<span class="comic-label panel-keyword">{keyword}</span>
+</div>
+</figure>''')
+    return "\n".join(sections)
+
+
 def write_issue(issue):
     day = issue["date"]
     title = escape(issue["title"])
     category = escape(issue["category"])
-    intro, *remaining = issue["paragraphs"]
-    paragraphs = "\n".join(f"<p>{escape(item)}</p>" for item in remaining)
     sources = "\n".join(
         f'<li><a href="{escape(source["url"], quote=True)}">{escape(source["label"])}</a></li>'
         for source in issue["sources"]
@@ -67,12 +117,7 @@ def write_issue(issue):
     content = f'''<article>
 <p class="meta">자율주행 칼럼 · {category} · <time datetime="{day}">{day}</time></p>
 <h1>{title}</h1>
-<p>{escape(intro)}</p>
-<figure>
-<img src="../assets/comics/{day}.webp" alt="{escape(issue['image_alt'], quote=True)}">
-<figcaption>본문 사례를 그린 4컷 만화</figcaption>
-</figure>
-{paragraphs}
+{comic_and_paragraphs(issue)}
 <h2>읽고 생각해 보기</h2>
 <ol>{list_items(issue['questions'])}</ol>
 <h2>참고한 원문</h2>
