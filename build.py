@@ -95,14 +95,14 @@ def comic_and_paragraphs(issue):
     for paragraph, panel in zip(issue["paragraphs"], issue["panels"]):
         x, y, width, height = panel["crop"]
         keyword = escape(panel["keyword"])
-        sections.append(f'''<p>{escape(paragraph)}</p>
-<figure class="paragraph-panel">
+        sections.append(f'''<figure class="paragraph-panel">
 <div class="panel-crop" style="aspect-ratio:{width * 4}/{height * 5}">
 <img src="{image}" alt="{escape(panel['alt'], quote=True)}" loading="lazy"
  style="left:{-100 * x / width:.5f}%;top:{-100 * y / height:.5f}%;width:{100000 / width:.5f}%;height:{100000 / height:.5f}%">
 <span class="comic-label panel-keyword">{keyword}</span>
 </div>
-</figure>''')
+</figure>
+<p>{escape(paragraph)}</p>''')
     return "\n".join(sections)
 
 
