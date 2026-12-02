@@ -38,10 +38,12 @@ def load_issue(path):
                 raise ValueError(f"Panel outside the comic for {day}")
             if not panel["keyword"].strip() or not panel["alt"].strip():
                 raise ValueError(f"Missing panel keyword or description for {day}")
-            if "anchor" in panel:
-                ax, ay = panel["anchor"]
-                if not (0 <= ax <= 1000 and 0 <= ay <= 1000):
-                    raise ValueError(f"Invalid comic label position for {day}")
+            for point in ("anchor", "target"):
+                px, py = panel[point]
+                if not (x < px < x + width and y < py < y + height):
+                    raise ValueError(f"Panel {point} outside its crop for {day}")
+            if panel["anchor"] == panel["target"]:
+                raise ValueError(f"Panel label and target overlap for {day}")
     if not issue["sources"]:
         raise ValueError(f"Missing sources for {day}")
     for source in issue["sources"]:
@@ -68,20 +70,34 @@ def list_items(items):
     return "".join(f"<li>{escape(item)}</li>" for item in items)
 
 
+def comic_annotations(panels, viewport=(0, 0, 1000, 1000), detail=False):
+    if not panels:
+        return ""
+    x, y, width, height = viewport
+    guides = []
+    labels = []
+    kind = "comic-label panel-keyword" if detail else "comic-label"
+    for panel in panels:
+        ax, ay = panel["anchor"]
+        tx, ty = panel["target"]
+        line = f'x1="{ax}" y1="{ay}" x2="{tx}" y2="{ty}"'
+        guides.append(f'<line class="guide-halo" {line}/><line class="guide-line" {line}/>'
+                      f'<circle class="guide-target" cx="{tx}" cy="{ty}" r="5"/>')
+        labels.append(
+            f'<span class="{kind}" style="left:{100 * (ax - x) / width:.3f}%;'
+            f'top:{100 * (ay - y) / height:.3f}%">{escape(panel["keyword"])}</span>'
+        )
+    return (f'<svg class="comic-guides" viewBox="{x} {y} {width} {height}" '
+            f'preserveAspectRatio="none" aria-hidden="true">{"".join(guides)}</svg>'
+            + "".join(labels))
+
+
 def comic_and_paragraphs(issue):
     image = f'../assets/comics/{issue["date"]}.webp'
-    labels = []
-    for panel in issue.get("panels", []):
-        if "anchor" in panel:
-            x, y = panel["anchor"]
-            labels.append(
-                f'<span class="comic-label" style="left:{x / 10:.1f}%;top:{y / 10:.1f}%">'
-                f'{escape(panel["keyword"])}</span>'
-            )
     figure = f'''<figure>
 <div class="full-comic">
 <img src="{image}" alt="{escape(issue['image_alt'], quote=True)}">
-{''.join(labels)}
+{comic_annotations(issue.get("panels", []))}
 </div>
 <figcaption>전체 만화</figcaption>
 </figure>'''
@@ -94,12 +110,11 @@ def comic_and_paragraphs(issue):
     sections = [figure]
     for paragraph, panel in zip(issue["paragraphs"], issue["panels"]):
         x, y, width, height = panel["crop"]
-        keyword = escape(panel["keyword"])
         sections.append(f'''<figure class="paragraph-panel">
 <div class="panel-crop" style="aspect-ratio:{width * 4}/{height * 5}">
 <img src="{image}" alt="{escape(panel['alt'], quote=True)}" loading="lazy"
  style="left:{-100 * x / width:.5f}%;top:{-100 * y / height:.5f}%;width:{100000 / width:.5f}%;height:{100000 / height:.5f}%">
-<span class="comic-label panel-keyword">{keyword}</span>
+{comic_annotations([panel], panel["crop"], detail=True)}
 </div>
 </figure>
 <p>{escape(paragraph)}</p>''')
