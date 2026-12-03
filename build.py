@@ -62,6 +62,12 @@ def page(title, content, prefix=""):
 <link rel="stylesheet" href="{prefix}assets/style.css">
 <header><a href="{prefix}index.html">{SITE_NAME}</a></header>
 <main>{content}</main>
+<footer>
+<nav aria-label="프로필 링크">
+<a href="https://www.linkedin.com/in/taesla">LinkedIn</a> ·
+<a href="https://www.youtube.com/@%EC%9D%B4%ED%83%9C%EC%97%B0-g7k">YouTube</a>
+</nav>
+</footer>
 </html>
 '''
 
