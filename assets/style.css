@@ -67,6 +67,9 @@ a:hover { text-decoration: underline; }
   text-decoration: none;
 }
 
+.menu-link { white-space: nowrap; }
+.menu-link[aria-current="page"] { text-decoration: underline; text-underline-offset: .2em; }
+
 .site-title:hover, .menu-link:hover, .author-name:hover, .author-links a:hover,
 .category-menu a:hover { text-decoration: underline; }
 
@@ -177,6 +180,15 @@ p { margin: .9rem 0; overflow-wrap: anywhere; }
 .post > h2, .archive-heading { padding-bottom: .38rem; border-bottom: 1px solid var(--rule); }
 .post ul, .post ol { padding-left: 1.45rem; }
 .post li + li { margin-top: .35rem; }
+.paper-table-wrap { overflow-x: auto; margin: 1rem 0 1.5rem; }
+.paper-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.paper-table caption { text-align: left; font-weight: 600; padding-bottom: .5rem; }
+.paper-table th, .paper-table td {
+  padding: .5rem .65rem;
+  text-align: left;
+  border-bottom: 1px solid var(--rule);
+}
+.paper-table td { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .post figure { margin: 1.35rem 0 .85rem; }
 .post figcaption { margin-top: .35rem; }
 .post > .paragraph-panel + p { margin-top: .6rem; }

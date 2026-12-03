@@ -75,12 +75,13 @@ def asset_revision(filename):
     return sha256((ROOT / "assets" / filename).read_bytes()).hexdigest()[:12]
 
 
-def page(title, content, topics, prefix=""):
+def page(title, content, topics, prefix="", paper_section=False):
     counts = "".join(
         f'<li><a href="{prefix}index.html#{topic_id(topic)}">{escape(topic)} ({total})</a></li>'
         for topic, total in topics.items()
     )
     links = profile_links()
+    paper_current = ' aria-current="page"' if paper_section else ""
     return f'''<!doctype html>
 <html lang="ko">
 <head>
@@ -95,6 +96,7 @@ def page(title, content, topics, prefix=""):
 <header class="masthead">
   <nav class="masthead-inner" aria-label="주 메뉴">
     <a class="site-title" href="{prefix}index.html">{SITE_NAME}</a>
+    <a class="menu-link" href="{prefix}papers.html"{paper_current}>논문 분석</a>
     <a class="menu-link" href="{prefix}tags.html">태그</a>
     <details class="search-menu">
       <summary aria-label="검색"><span class="search-icon" aria-hidden="true"></span></summary>
@@ -134,6 +136,13 @@ def page(title, content, topics, prefix=""):
 
 def list_items(items):
     return "".join(f"<li>{escape(item)}</li>" for item in items)
+
+
+def comments_section():
+    return '''<section class="related" aria-labelledby="comments">
+<h2 id="comments">댓글</h2>
+<p><a href="https://github.com/taesla/daily-autonomous-driving/issues/1">GitHub에서 댓글 남기기</a> · 글 제목이나 링크를 함께 적어 주세요.</p>
+</section>'''
 
 
 def comic_annotations(panels, viewport=(0, 0, 1000, 1000), detail=False):
@@ -240,13 +249,69 @@ def write_issue(issue, issues, index, topics):
 <details class="answers"><summary>해설 보기</summary><ol>{list_items(issue['answers'])}</ol></details>
 {tag_line}
 </article>
-<section class="related" aria-labelledby="comments">
-<h2 id="comments">댓글</h2>
-<p><a href="https://github.com/taesla/daily-autonomous-driving/issues/1">GitHub에서 댓글 남기기</a> · 글 제목이나 링크를 함께 적어 주세요.</p>
-</section>
+{comments_section()}
 {article_navigation(issue, issues, index)}'''
     (OUTPUT / "posts" / f"{day}.html").write_text(
         page(f"{issue['title']} | {SITE_NAME}", content, topics, "../"), encoding="utf-8"
+    )
+
+
+def paper_table(table):
+    heading = "".join(f'<th scope="col">{escape(label)}</th>' for label in table["columns"])
+    rows = []
+    for name, *values in table["rows"]:
+        cells = "".join(f"<td>{escape(value)}</td>" for value in values)
+        rows.append(f'<tr><th scope="row">{escape(name)}</th>{cells}</tr>')
+    return f'''<div class="paper-table-wrap" role="region" aria-label="실험 결과 표" tabindex="0">
+<table class="paper-table"><caption>{escape(table["caption"])}</caption>
+<thead><tr>{heading}</tr></thead><tbody>{"".join(rows)}</tbody>
+</table></div>'''
+
+
+def write_papers(topics):
+    (OUTPUT / "papers").mkdir()
+    entries = []
+    for path in sorted((ROOT / "papers").glob("*.json"), reverse=True):
+        paper = json.loads(path.read_text(encoding="utf-8"))
+        day = date.fromisoformat(paper["date"]).isoformat()
+        slug = path.stem
+        title = escape(paper["title"])
+        summary = escape(paper["summary"])
+        meta = f'<time datetime="{day}">{day}</time> · 논문 분석'
+        entries.append(f'''<li class="archive-entry">
+<h2><a href="papers/{slug}.html">{title}</a></h2>
+<p class="meta">{meta}</p><p>{summary}</p></li>''')
+        toc = []
+        sections = []
+        for section in paper["sections"]:
+            anchor = escape(section["id"], quote=True)
+            heading = escape(section["heading"])
+            toc.append(f'<li><a href="#{anchor}">{heading}</a></li>')
+            paragraphs = "".join(f"<p>{escape(text)}</p>" for text in section["paragraphs"])
+            table = paper_table(section["table"]) if "table" in section else ""
+            sections.append(f'<h2 id="{anchor}">{heading}</h2>{paragraphs}{table}')
+        source_links = "".join(
+            f'<li><a href="{escape(source["url"], quote=True)}">{escape(source["label"])}</a></li>'
+            for source in paper["sources"]
+        )
+        content = f'''<article class="post">
+<p class="meta"><a href="../papers.html">논문 분석 목록</a></p>
+<h1>{title}</h1>
+<p class="meta">{meta}</p>
+<p>{summary}</p>
+<p><cite>{escape(paper["original_title"])}</cite><br>{escape(paper["authors"])}</p>
+<nav aria-label="글 목차"><ul>{"".join(toc)}</ul></nav>
+{"".join(sections)}
+<h2 id="sources">논문 원문</h2><ul>{source_links}</ul>
+</article>
+{comments_section()}'''
+        (OUTPUT / "papers" / f"{slug}.html").write_text(
+            page(f"{paper['title']} | {SITE_NAME}", content, topics, "../", paper_section=True),
+            encoding="utf-8",
+        )
+    archive = f'<h1>논문 분석</h1><ul class="entries">{"".join(entries)}</ul>'
+    (OUTPUT / "papers.html").write_text(
+        page(f"논문 분석 | {SITE_NAME}", archive, topics, paper_section=True), encoding="utf-8"
     )
 
 
@@ -269,6 +334,7 @@ def main():
 
     for index, issue in enumerate(issues):
         write_issue(issue, issues, index, topics)
+    write_papers(topics)
 
     archive = "\n".join(
         f'<section class="archive-group" id="{topic_id(name)}">'
