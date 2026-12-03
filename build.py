@@ -240,6 +240,10 @@ def write_issue(issue, issues, index, topics):
 <details class="answers"><summary>해설 보기</summary><ol>{list_items(issue['answers'])}</ol></details>
 {tag_line}
 </article>
+<section class="related" aria-labelledby="comments">
+<h2 id="comments">댓글</h2>
+<p><a href="https://github.com/taesla/daily-autonomous-driving/issues/1">GitHub에서 댓글 남기기</a> · 글 제목이나 링크를 함께 적어 주세요.</p>
+</section>
 {article_navigation(issue, issues, index)}'''
     (OUTPUT / "posts" / f"{day}.html").write_text(
         page(f"{issue['title']} | {SITE_NAME}", content, topics, "../"), encoding="utf-8"
