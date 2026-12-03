@@ -53,24 +53,77 @@ def load_issue(path):
     return issue
 
 
-def page(title, content, prefix=""):
+def topic_id(value):
+    return f"topic-{value.encode('utf-8').hex()}"
+
+
+def tag_names(issue):
+    names = issue.get("tags") or [panel["keyword"] for panel in issue.get("panels", [])]
+    return list(dict.fromkeys(names))
+
+
+def profile_links():
+    return '''<a href="https://github.com/taesla" rel="me">GitHub</a>
+<a href="https://www.linkedin.com/in/taesla" rel="me">LinkedIn</a>
+<a href="https://www.youtube.com/@%EC%9D%B4%ED%83%9C%EC%97%B0-g7k" rel="me">YouTube</a>'''
+
+
+def page(title, content, topics, prefix=""):
+    counts = "".join(
+        f'<li><a href="{prefix}index.html#{topic_id(topic)}">{escape(topic)} ({total})</a></li>'
+        for topic, total in topics.items()
+    )
+    links = profile_links()
     return f'''<!doctype html>
 <html lang="ko">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(title)}</title>
 <link rel="stylesheet" href="{prefix}assets/style.css">
-<header><a href="{prefix}index.html">{SITE_NAME}</a></header>
-<main>{content}</main>
-<footer>
-<nav aria-label="프로필 링크">
-<a href="https://www.linkedin.com/in/taesla">LinkedIn</a> ·
-<a href="https://www.youtube.com/@%EC%9D%B4%ED%83%9C%EC%97%B0-g7k">YouTube</a>
-</nav>
+<script src="{prefix}assets/search.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">본문으로 건너뛰기</a>
+<header class="masthead">
+  <nav class="masthead-inner" aria-label="주 메뉴">
+    <a class="site-title" href="{prefix}index.html">{SITE_NAME}</a>
+    <a class="menu-link" href="{prefix}tags.html">태그</a>
+    <details class="search-menu">
+      <summary aria-label="검색"><span class="search-icon" aria-hidden="true"></span></summary>
+      <form action="{prefix}index.html" role="search">
+        <label for="site-search">글 검색</label>
+        <div class="search-fields">
+          <input id="site-search" name="q" type="search" placeholder="제목, 주제, 태그" required>
+          <button type="submit">검색</button>
+        </div>
+      </form>
+    </details>
+  </nav>
+</header>
+<div class="columns">
+  <aside class="sidebar" aria-label="작성자와 글 분류">
+    <div class="author">
+      <a class="author-name" href="https://github.com/taesla" rel="me">taesla</a>
+      <p>자율주행차와 AMR 기술을 기록합니다.</p>
+      <nav class="author-links" aria-label="작성자 링크">{links}</nav>
+    </div>
+    <nav class="category-menu" aria-label="글 분류">
+      <a class="category-root" href="{prefix}index.html">전체 게시글 ({sum(topics.values())})</a>
+      <ul>{counts}</ul>
+    </nav>
+  </aside>
+  <main id="main">{content}</main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <nav class="footer-links" aria-label="프로필 링크">{links}</nav>
+    <p>© {SITE_NAME} · <a href="https://mademistakes.com/work/minimal-mistakes-jekyll-theme/">Minimal Mistakes</a> 기반 레이아웃</p>
+  </div>
 </footer>
+</body>
 </html>
 '''
-
 
 def list_items(items):
     return "".join(f"<li>{escape(item)}</li>" for item in items)
@@ -127,7 +180,37 @@ def comic_and_paragraphs(issue):
     return "\n".join(sections)
 
 
-def write_issue(issue):
+def entry(issue, prefix=""):
+    day = issue["date"]
+    title = escape(issue["title"])
+    category = escape(issue["category"])
+    tags = " ".join(tag_names(issue))
+    return f'''<li class="archive-entry" data-keywords="{escape(tags, quote=True)}">
+<h2><a href="{prefix}posts/{day}.html">{title}</a></h2>
+<p class="meta"><time datetime="{day}">{day}</time> · {category}</p>
+<p>{escape(issue["summary"])}</p>
+</li>'''
+
+
+def article_navigation(issue, issues, index):
+    previous = issues[index + 1:index + 2]
+    following = issues[index - 1:index] if index else []
+    items = [
+        f'<a href="{item["date"]}.html"><span>{label}</span>{escape(item["title"])}</a>'
+        for label, neighbors in (("이전 글", previous), ("다음 글", following))
+        for item in neighbors
+    ]
+    siblings = [other for other in issues if other["date"] != issue["date"]
+                and other["category"] == issue["category"]][:4]
+    adjacent = (f'<nav class="pagination" aria-label="이전 글과 다음 글">{"".join(items)}</nav>'
+                if items else "")
+    related = (f'<section class="related"><h2>관련 글</h2><ul class="entries">'
+               f'{"".join(entry(other, "../") for other in siblings)}</ul></section>'
+               if siblings else "")
+    return adjacent + related
+
+
+def write_issue(issue, issues, index, topics):
     day = issue["date"]
     title = escape(issue["title"])
     category = escape(issue["category"])
@@ -135,18 +218,24 @@ def write_issue(issue):
         f'<li><a href="{escape(source["url"], quote=True)}">{escape(source["label"])}</a></li>'
         for source in issue["sources"]
     )
-    content = f'''<article>
-<p class="meta">자율주행 칼럼 · {category} · <time datetime="{day}">{day}</time></p>
+    tags = " ".join(
+        f'<a href="../tags.html#{topic_id(tag)}">{escape(tag)}</a>' for tag in tag_names(issue)
+    )
+    tag_line = f'<div class="tag-list"><strong>태그</strong> {tags}</div>' if tags else ""
+    content = f'''<article class="post">
 <h1>{title}</h1>
+<p class="meta"><time datetime="{day}">{day}</time> · <a href="../index.html#{topic_id(issue['category'])}">{category}</a></p>
 {comic_and_paragraphs(issue)}
-<h2>읽고 생각해 보기</h2>
+<h2 id="questions">읽고 생각해 보기</h2>
 <ol>{list_items(issue['questions'])}</ol>
-<h2>참고한 원문</h2>
+<h2 id="sources">참고한 원문</h2>
 <ul>{sources}</ul>
-<details><summary>해설 보기</summary><ol>{list_items(issue['answers'])}</ol></details>
-</article>'''
+<details class="answers"><summary>해설 보기</summary><ol>{list_items(issue['answers'])}</ol></details>
+{tag_line}
+</article>
+{article_navigation(issue, issues, index)}'''
     (OUTPUT / "posts" / f"{day}.html").write_text(
-        page(f"{issue['title']} | {SITE_NAME}", content, "../"), encoding="utf-8"
+        page(f"{issue['title']} | {SITE_NAME}", content, topics, "../"), encoding="utf-8"
     )
 
 
@@ -158,19 +247,42 @@ def main():
         shutil.rmtree(OUTPUT)
     (OUTPUT / "posts").mkdir(parents=True)
     shutil.copytree(ROOT / "assets", OUTPUT / "assets")
+
+    groups = {}
+    tags = {}
     for issue in issues:
-        write_issue(issue)
-    entries = "\n".join(
-        f'<li><time class="meta">{issue["date"]} · {escape(issue["category"])}</time>'
-        f'<a href="posts/{issue["date"]}.html">{escape(issue["title"])}</a>'
-        f'<p>{escape(issue["summary"])}</p></li>'
-        for issue in issues
+        groups.setdefault(issue["category"], []).append(issue)
+        for tag in tag_names(issue):
+            tags.setdefault(tag, []).append(issue)
+    topics = {name: len(posts) for name, posts in sorted(groups.items())}
+
+    for index, issue in enumerate(issues):
+        write_issue(issue, issues, index, topics)
+
+    archive = "\n".join(
+        f'<section class="archive-group" id="{topic_id(name)}">'
+        f'<h2 class="archive-heading">{escape(name)}</h2><ul class="entries">'
+        f'{"".join(entry(issue) for issue in groups[name])}</ul></section>'
+        for name in topics
     )
-    content = f'''<p class="meta">자율주행 칼럼</p>
-<h1>{SITE_NAME}</h1>
-<p>자율주행차와 AMR의 기술을 한 편의 글과 네 컷 만화로 풀어봅니다.</p>
-<ul class="entries">{entries}</ul>'''
-    (OUTPUT / "index.html").write_text(page(SITE_NAME, content), encoding="utf-8")
+    home = f'''<h1>전체 게시글</h1>
+<p class="archive-summary">자율주행차와 AMR의 기술을 글과 만화로 풀어봅니다.</p>
+<p id="search-status" role="status" hidden></p>
+<div id="archive">{archive}</div>'''
+    (OUTPUT / "index.html").write_text(page(SITE_NAME, home, topics), encoding="utf-8")
+
+    tag_names_sorted = sorted(tags, key=str.casefold)
+    tag_links = " ".join(
+        f'<a href="#{topic_id(tag)}">{escape(tag)} ({len(tags[tag])})</a>'
+        for tag in tag_names_sorted
+    )
+    tag_archive = "\n".join(
+        f'<section id="{topic_id(tag)}"><h2 class="archive-heading">{escape(tag)}</h2>'
+        f'<ul class="entries">{"".join(entry(issue) for issue in tags[tag])}</ul></section>'
+        for tag in tag_names_sorted
+    )
+    tags_page = f'<h1>태그</h1><nav class="tag-list" aria-label="태그 목록">{tag_links}</nav>{tag_archive}'
+    (OUTPUT / "tags.html").write_text(page(f"태그 | {SITE_NAME}", tags_page, topics), encoding="utf-8")
     (OUTPUT / ".nojekyll").touch()
 
 
