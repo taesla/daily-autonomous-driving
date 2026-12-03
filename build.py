@@ -75,6 +75,11 @@ def asset_revision(filename):
     return sha256((ROOT / "assets" / filename).read_bytes()).hexdigest()[:12]
 
 
+@cache
+def paper_paths():
+    return tuple(sorted((ROOT / "papers").glob("*.json"), reverse=True))
+
+
 def page(title, content, topics, prefix="", paper_section=False):
     counts = "".join(
         f'<li><a href="{prefix}index.html#{topic_id(topic)}">{escape(topic)} ({total})</a></li>'
@@ -119,7 +124,7 @@ def page(title, content, topics, prefix="", paper_section=False):
     </div>
     <nav class="category-menu" aria-label="글 분류">
       <a class="category-root" href="{prefix}index.html">전체 게시글 ({sum(topics.values())})</a>
-      <ul>{counts}</ul>
+      <ul>{counts}<li><a href="{prefix}papers.html"{paper_current}>논문 분석 ({len(paper_paths())})</a></li></ul>
     </nav>
   </aside>
   <main id="main">{content}</main>
@@ -271,7 +276,7 @@ def paper_table(table):
 def write_papers(topics):
     (OUTPUT / "papers").mkdir()
     entries = []
-    for path in sorted((ROOT / "papers").glob("*.json"), reverse=True):
+    for path in paper_paths():
         paper = json.loads(path.read_text(encoding="utf-8"))
         day = date.fromisoformat(paper["date"]).isoformat()
         slug = path.stem
