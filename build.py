@@ -3,6 +3,8 @@
 import json
 import shutil
 from datetime import date
+from functools import cache
+from hashlib import sha256
 from html import escape
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -68,6 +70,11 @@ def profile_links():
 <a href="https://www.youtube.com/@%EC%9D%B4%ED%83%9C%EC%97%B0-g7k" rel="me">YouTube</a>'''
 
 
+@cache
+def asset_revision(filename):
+    return sha256((ROOT / "assets" / filename).read_bytes()).hexdigest()[:12]
+
+
 def page(title, content, topics, prefix=""):
     counts = "".join(
         f'<li><a href="{prefix}index.html#{topic_id(topic)}">{escape(topic)} ({total})</a></li>'
@@ -80,8 +87,8 @@ def page(title, content, topics, prefix=""):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(title)}</title>
-<link rel="stylesheet" href="{prefix}assets/style.css">
-<script src="{prefix}assets/search.js" defer></script>
+<link rel="stylesheet" href="{prefix}assets/style.css?v={asset_revision('style.css')}">
+<script src="{prefix}assets/search.js?v={asset_revision('search.js')}" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main">본문으로 건너뛰기</a>
